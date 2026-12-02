@@ -1,0 +1,66 @@
+# MongoDB + mongo-express + FastAPI behind nginx, for local development (no auth).
+# Start:  docker compose up -d --build
+# Stop:   docker compose down        (add -v to also delete the data volume)
+services:
+  mongodb:
+    image: mongo:8
+    container_name: mongodb
+    ports:
+      - "27017:27017"
+    volumes:
+      - mongo-data:/data/db
+    restart: unless-stopped
+
+  # Web GUI for browsing MongoDB: http://localhost:8081
+  mongo-express:
+    image: mongo-express:latest
+    container_name: mongo-express
+    ports:
+      - "8081:8081"
+    environment:
+      ME_CONFIG_MONGODB_URL: mongodb://mongodb:27017/
+      ME_CONFIG_BASICAUTH: "false"   # no login prompt (local dev only)
+    depends_on:
+      - mongodb
+    restart: unless-stopped
+
+  # FastAPI app, built from ./Dockerfile. Not exposed directly; reached via nginx.
+  fastapi:
+    build: .
+    container_name: fastapi
+    environment:
+      MONGO_URI: mongodb://mongodb:27017
+    depends_on:
+      - mongodb
+    # Healthy once GET / returns 200 (python:slim has no curl, so use urllib)
+    healthcheck:
+      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://localhost:8000/', timeout=3)"]
+      interval: 10s
+      timeout: 5s
+      retries: 3
+      start_period: 10s
+      start_interval: 1s
+    restart: unless-stopped
+
+  # Reverse proxy in front of FastAPI: http://localhost
+  nginx:
+    image: nginx:stable-alpine
+    container_name: nginx
+    ports:
+      - "80:80"
+    volumes:
+      - ./nginx/default.conf:/etc/nginx/conf.d/default.conf:ro
+    depends_on:
+      fastapi:
+        condition: service_healthy   # wait until the app actually responds
+    restart: unless-stopped
+
+volumes:
+  mongo-data:
+
+# Join the Kafka cluster's network (created by 06_kafka/docker-compose.yml) so these
+# services can reach brokers at redpanda-0:9092 etc. Start the Kafka stack first.
+networks:
+  default:
+    name: stream_network
+    external: true

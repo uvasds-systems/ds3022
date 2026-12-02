@@ -1,0 +1,5 @@
+*.log
+Pipfile*
+__pycache__/
+nginx/
+docker-compose.yml
