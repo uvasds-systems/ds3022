@@ -1,5 +1,5 @@
 """
-Arguing Threads: Two threads, one process, shared memory.
+Two Threads: Two threads, one process, shared memory.
 
 Both threads read and write the same module-level variables. Each one can
 see what the other has done, because threads share the process's memory.
